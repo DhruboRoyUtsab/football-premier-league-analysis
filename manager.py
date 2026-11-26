@@ -1,20 +1,17 @@
-import file_handler
+import event_data
 
 
 class LeagueManager:
 
-    def __init__(self, data_file):
-        self.data_file = data_file
+    def __init__(self, events_file=event_data.EVENTS_FILE):
+        self.events_file = events_file
         self.matches = []
         self.match_ids = set()
 
     def load(self):
-        self.matches, skipped = file_handler.load_matches(self.data_file)
+        self.matches = event_data.build_matches(self.events_file)
         self.match_ids = {m.match_id for m in self.matches}
-        return len(self.matches), skipped
-
-    def save(self):
-        return file_handler.save_matches(self.data_file, self.matches)
+        return len(self.matches)
 
     def next_id(self):
         return max(self.match_ids, default=0) + 1

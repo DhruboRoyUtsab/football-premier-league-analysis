@@ -1,11 +1,9 @@
-from datetime import datetime
-
 CLUBS = (
-    "Arsenal", "Aston Villa", "Brighton", "Chelsea", "Crystal Palace",
-    "Everton", "Fulham", "Liverpool", "Manchester City", "Manchester United",
-    "Newcastle United", "Nottingham Forest", "Tottenham Hotspur",
-    "West Ham United", "Wolverhampton Wanderers", "Brentford",
-    "Bournemouth", "Leeds United", "Sunderland", "Burnley",
+    "Arsenal", "Aston Villa", "Brighton", "Burnley", "Chelsea",
+    "Crystal Palace", "Everton", "Fulham", "Leeds United", "Leicester City",
+    "Liverpool", "Manchester City", "Manchester United", "Newcastle United",
+    "Sheffield United", "Southampton", "Tottenham Hotspur",
+    "West Bromwich Albion", "West Ham United", "Wolverhampton Wanderers",
 )
 MAX_GOALS = 20         
 DATE_FORMAT = "%Y-%m-%d"
@@ -35,32 +33,6 @@ class Match:
 
     def involves(self, team):
         return team in (self.home_team, self.away_team)
-
-    def to_dict(self):
-        return {
-            "match_id": self.match_id,
-            "date": self.date,
-            "home_team": self.home_team,
-            "away_team": self.away_team,
-            "home_goals": self.home_goals,
-            "away_goals": self.away_goals,
-        }
-
-    @classmethod
-    def from_dict(cls, row):
-        
-        match_id = int(row["match_id"])
-        date = row["date"].strip()
-        datetime.strptime(date, DATE_FORMAT)         
-        home = row["home_team"].strip()
-        away = row["away_team"].strip()
-        hg = int(row["home_goals"])
-        ag = int(row["away_goals"])
-        if not home or not away or home == away:
-            raise ValueError("invalid team names")
-        if not (0 <= hg <= MAX_GOALS and 0 <= ag <= MAX_GOALS):
-            raise ValueError("goals out of range")
-        return cls(match_id, date, home, away, hg, ag)
 
     def __str__(self):
         return (f"#{self.match_id:<3} {self.date}  "

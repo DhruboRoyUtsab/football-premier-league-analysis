@@ -7,7 +7,6 @@ from manager import LeagueManager
 from models import CLUBS, MAX_GOALS, Match
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-DATA_FILE = os.path.join(BASE_DIR, "data", "matches.csv")
 SUMMARY_FILE = os.path.join(BASE_DIR, "data", "summary.json")
 
 
@@ -23,9 +22,9 @@ MENU_OPTIONS = (
     ("9", "Club summary and form"),
     ("10", "Head-to-head"),
     ("11", "Best attacks and defences"),
-    ("12", "Save data"),
-    ("13", "Export summary to JSON"),
-    ("0", "Save and exit"),
+    ("12", "Export summary to JSON"),
+    ("13", "Reload matches from data.csv"),
+    ("0", "Exit"),
 )
 
 
@@ -183,11 +182,6 @@ def show_best_teams(manager):
         print(f"    {club:<26}{goals}")
 
 
-def save_data(manager):
-    if manager.save():
-        print(f"  Saved {len(manager.matches)} match(es).")
-
-
 def export_summary(manager):
     summary = analysis.build_summary_dict(manager.matches)
     if not summary:
@@ -196,21 +190,33 @@ def export_summary(manager):
         print(f"  Summary exported to {SUMMARY_FILE}")
 
 
+def reload_from_events(manager):
+    confirm = input("  Reload all matches from data.csv? Your changes this "
+                    "session will be lost. (y/n): ").strip().lower()
+    if confirm != "y":
+        print("  Cancelled.")
+        return
+    print(f"  Reloaded {manager.load()} match(es) from data.csv.")
+
+
 ACTIONS = {
     "1": add_match, "2": view_matches, "3": search_matches,
     "4": update_match, "5": delete_match, "6": show_table,
     "7": show_goal_stats, "8": show_home_away, "9": show_team_summary,
-    "10": show_head_to_head, "11": show_best_teams, "12": save_data,
-    "13": export_summary,
+    "10": show_head_to_head, "11": show_best_teams,
+    "12": export_summary, "13": reload_from_events,
 }
 
 
 def main():
-    manager = LeagueManager(DATA_FILE)
-    count, skipped = manager.load()
-    print(f"Loaded {count} match(es) from file.")
-    if skipped:
-        print(f"  ({skipped} invalid or duplicate row(s) were skipped.)")
+    manager = LeagueManager()
+    try:
+        count = manager.load()
+    except (OSError, ValueError, KeyError) as err:
+        print(f"  ! Could not read data.csv: {err}")
+        return
+    print(f"Loaded {count} match(es) from data.csv.")
+    print("  (Changes you make last for this session only.)")
 
     while True:                                   
         show_menu()
@@ -220,8 +226,7 @@ def main():
             choice = "0"                         
             print()
         if choice == "0":
-            if manager.save():
-                print("Data saved. Goodbye!")
+            print("Goodbye!")
             break
         action = ACTIONS.get(choice)
         if action is None:
