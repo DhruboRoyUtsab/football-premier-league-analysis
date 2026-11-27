@@ -1,7 +1,10 @@
 import os
 
+import numpy as np
+
 import analysis
 import file_handler
+import knn
 import validation
 from manager import LeagueManager
 from models import CLUBS, MAX_GOALS, Match
@@ -24,6 +27,8 @@ MENU_OPTIONS = (
     ("11", "Best attacks and defences"),
     ("12", "Export summary to JSON"),
     ("13", "Reload matches from data.csv"),
+    ("14", "KNN: test result prediction (NumPy)"),
+    ("15", "KNN: predict a result from match stats"),
     ("0", "Exit"),
 )
 
@@ -198,6 +203,61 @@ def reload_from_events(manager):
         return
     print(f"  Reloaded {manager.load()} match(es) from data.csv.")
 
+RESULT_NAMES = {"W": "Win", "D": "Draw", "L": "Loss"}
+
+
+def best_k(data):
+    return max(knn.accuracy_by_k(data), key=lambda score: score[1])
+
+
+def show_knn_test(manager):
+    data = knn.load_dataset()
+    scores = knn.accuracy_by_k(data)
+    k, best = max(scores, key=lambda score: score[1])
+    print(f"  {len(data.y)} team performances from "
+          f"{len(set(data.groups))} matches in data.csv")
+    print("  Features: " + ", ".join(knn.FEATURES))
+    print("  Each match is predicted using only the other matches.")
+    print(f"\n  {'k':>3}  Accuracy")
+    for value, acc in scores:
+        print(f"  {value:>3}  {acc * 100:5.1f}%  {'#' * round(acc * 40)}")
+    print(f"\n  Best k: {k} ({best * 100:.1f}% correct)")
+    print("  Always guessing the most common result: "
+          f"{knn.baseline_accuracy(data.y) * 100:.1f}%")
+
+    matrix = knn.confusion_matrix(data.y, knn.cross_validate(data, k))
+    print(f"\n  Actual \\ Predicted  "
+          + "".join(f"{RESULT_NAMES[c]:>6}" for c in knn.CLASSES))
+    for c, row in zip(knn.CLASSES, matrix):
+        print(f"  {RESULT_NAMES[c]:<19}" + "".join(f"{n:>6}" for n in row))
+
+
+def predict_from_stats(manager):
+    data = knn.load_dataset()
+    default_k, _ = best_k(data)
+    shots = validation.read_int("Shots: ", 0, 60)
+    on_target = validation.read_int("Shots on target: ", 0, shots)
+    possession = validation.read_int("Possession % (0-100): ", 0, 100)
+    pass_acc = validation.read_int("Pass accuracy % (0-100): ", 0, 100)
+    opp_shots = validation.read_int("Opponent shots: ", 0, 60)
+    opp_on_target = validation.read_int("Opponent shots on target: ", 0,
+                                        opp_shots)
+    k = validation.read_int(f"k (Enter for {default_k}): ", 1, len(data.y),
+                            allow_blank=True) or default_k
+
+    x = np.array([[shots, on_target, possession, pass_acc,
+                   opp_shots, opp_on_target]], dtype=float)
+    order, distances = knn.nearest(data.X, x, k)
+    neighbours = data.y[order[0]]
+    prediction = knn.vote(neighbours)
+    counts = ", ".join(f"{RESULT_NAMES[c]} {int((neighbours == c).sum())}"
+                       for c in knn.CLASSES)
+    print(f"  Predicted result: {RESULT_NAMES[prediction]}  "
+          f"(k={k}: {counts})")
+    print("  Most similar performances:")
+    for i, dist in list(zip(order[0], distances[0]))[:5]:
+        print(f"    {data.labels[i]:<50} distance {dist:.2f}")
+
 
 ACTIONS = {
     "1": add_match, "2": view_matches, "3": search_matches,
@@ -205,6 +265,7 @@ ACTIONS = {
     "7": show_goal_stats, "8": show_home_away, "9": show_team_summary,
     "10": show_head_to_head, "11": show_best_teams,
     "12": export_summary, "13": reload_from_events,
+    "14": show_knn_test, "15": predict_from_stats,
 }
 
 

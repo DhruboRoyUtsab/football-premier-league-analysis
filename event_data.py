@@ -33,6 +33,9 @@ TEAM_IDS = {
     "211": "Brighton",
 }
 
+STAT_NAMES = ("shots", "on_target", "passes", "passes_ok", "corners")
+BLOCKED = "'displayName': 'Blocked'}"
+
 
 def read_event_matches(path=EVENTS_FILE):
     matches = []
@@ -43,6 +46,8 @@ def read_event_matches(path=EVENTS_FILE):
         i_index, i_id, i_team = col[""], col["id"], col["teamId"]
         i_period = col["period_displayName"]
         i_goal, i_own = col["isGoal"], col["isOwnGoal"]
+        i_type, i_outcome = col["type_displayName"], col["outcomeType_displayName"]
+        i_shot, i_qual = col["isShot"], col["qualifiers"]
 
         current, previous = None, None
         for row in reader:
@@ -51,18 +56,35 @@ def read_event_matches(path=EVENTS_FILE):
                 if current is not None:
                     matches.append(_finish(current))
                 current = {"first_id": int(row[i_id]), "teams": [],
-                           "pre_match": [], "goals": []}
+                           "pre_match": [], "goals": [], "stats": {}}
             previous = index
             team = row[i_team]
             if team not in current["teams"]:
                 current["teams"].append(team)
             if row[i_period] == "PreMatch":
                 current["pre_match"].append(team)
+            own_goal = row[i_own].upper() == "TRUE"
             if row[i_goal].upper() == "TRUE":
-                current["goals"].append((team, row[i_own].upper() == "TRUE"))
+                current["goals"].append((team, own_goal))
+            stats = current["stats"].setdefault(team, dict.fromkeys(STAT_NAMES, 0))
+            is_shot = row[i_shot].upper() == "TRUE" and not own_goal
+            _count(stats, row[i_type], row[i_outcome] == "Successful",
+                   is_shot, row[i_qual])
         if current is not None:
             matches.append(_finish(current))
     return matches
+
+
+def _count(stats, kind, successful, is_shot, qualifiers):
+    if is_shot:
+        stats["shots"] += 1
+        if kind == "Goal" or (kind == "SavedShot" and BLOCKED not in qualifiers):
+            stats["on_target"] += 1
+    elif kind == "Pass":
+        stats["passes"] += 1
+        stats["passes_ok"] += successful
+    elif kind == "CornerAwarded" and successful:
+        stats["corners"] += 1
 
 
 def _finish(m):
@@ -82,7 +104,8 @@ def _finish(m):
         goals[team] += 1
     return {"first_id": m["first_id"],
             "home": TEAM_IDS[home], "away": TEAM_IDS[away],
-            "home_goals": goals[home], "away_goals": goals[away]}
+            "home_goals": goals[home], "away_goals": goals[away],
+            "home_stats": m["stats"][home], "away_stats": m["stats"][away]}
 
 
 def build_matches(events_path=EVENTS_FILE):
